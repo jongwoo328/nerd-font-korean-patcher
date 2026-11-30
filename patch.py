@@ -89,7 +89,7 @@ def subset_base(source, output, removed):
         font.save(output)
 
 
-def patch_icons(source, directory, image):
+def patch_icons(source, directory, image, *, single_width_glyphs):
     patcher = os.environ.get("NERD_FONTS_PATCHER")
     if not patcher and not shutil.which("docker"):
         raise ValueError("Docker is required to add Nerd Fonts icons. Use --skip-patch to replace Hangul without adding icons.")
@@ -99,7 +99,9 @@ def patch_icons(source, directory, image):
     outputs.mkdir()
     staged_font = inputs / "source.ttf"
     shutil.copyfile(source, staged_font)
-    flags = ["--complete", "--careful", "--single-width-glyphs", "--quiet", "--no-progressbars"]
+    flags = ["--complete", "--careful", "--quiet", "--no-progressbars"]
+    if single_width_glyphs:
+        flags.append("--single-width-glyphs")
     if patcher:
         command = ["fontforge", "--script", patcher, *flags, "--outputdir", outputs, staged_font]
     else:
@@ -290,7 +292,10 @@ def build(args):
             merge_inputs = []
             if not args.skip_patch:
                 icon_path = work / "icons.ttf"
-                patched = patch_icons(args.base_font, work, args.patcher_image)
+                patched = patch_icons(
+                    args.base_font, work, args.patcher_image,
+                    single_width_glyphs=args.single_width_glyphs,
+                )
                 with TTFont(patched) as symbols:
                     static_ttf(symbols)
                     icons = {cp for cp in symbols.getBestCmap().keys() - original.keys() if private_use(cp)}
@@ -374,6 +379,10 @@ def main():
     parser.add_argument(
         "--skip-patch", action="store_true",
         help="Skip Nerd Fonts patching and keep any existing icons in the base",
+    )
+    parser.add_argument(
+        "--single-width-glyphs", action="store_true",
+        help="Fit newly patched Nerd Fonts icons into one cell",
     )
     parser.add_argument("--patcher-image", default=PATCHER_IMAGE, help="Override the default Nerd Fonts patcher image")
     parser.add_argument("--family", required=True, help="Output font family")
