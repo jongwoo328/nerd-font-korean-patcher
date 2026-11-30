@@ -238,10 +238,11 @@ def rename(font, family):
             names.setName(replacements[name_id], name_id, 3, 1, 0x409)
 
 
-def verify(result, base, filtered_base, korean, icons, cell):
+def verify(result, base, filtered_base, hangul_advances, icons, cell):
     mapping = result.getBestCmap()
     original = base.getBestCmap()
     retained = filtered_base.getBestCmap()
+    korean = set(hangul_advances)
     expected_base = set(original) - korean
     if set(retained) != expected_base:
         raise ValueError("Base subsetting changed the expected non-Hangul coverage.")
@@ -250,13 +251,11 @@ def verify(result, base, filtered_base, korean, icons, cell):
     widths = result["hmtx"]
     if any(widths[mapping[cp]] != base["hmtx"][original[cp]] for cp in expected_base):
         raise ValueError("A non-Hangul base advance or side bearing changed.")
-    wide_hangul = korean & DOUBLE_CELL_HANGUL
-    narrow_hangul = korean & HALFWIDTH_HANGUL
-    for codepoints, expected in ((wide_hangul, 2 * cell), (narrow_hangul | icons, cell)):
-        for cp in sorted(codepoints):
-            actual = widths[mapping[cp]][0]
-            if actual != expected:
-                raise ValueError(f"U+{cp:04X} has advance {actual}, expected {expected}.")
+    expected_advances = hangul_advances | dict.fromkeys(icons, cell)
+    for cp, expected in expected_advances.items():
+        actual = widths[mapping[cp]][0]
+        if actual != expected:
+            raise ValueError(f"U+{cp:04X} has advance {actual}, expected {expected}.")
     for tag in ("GSUB", "GPOS"):
         if tag in filtered_base and filtered_base[tag].table.FeatureList:
             original_features = {record.FeatureTag for record in filtered_base[tag].table.FeatureList.FeatureRecord}
@@ -310,11 +309,17 @@ def build(args):
 
             subset_donor(donor, korean, layout=True)
             scale_upem(donor, upem)
-            wide_hangul = korean & DOUBLE_CELL_HANGUL
-            narrow_hangul = korean & HALFWIDTH_HANGUL
-            split_width_aliases(donor, wide_hangul, narrow_hangul)
-            set_centered_advance(donor, wide_hangul, 2 * cell)
-            set_centered_advance(donor, narrow_hangul, cell)
+            donor_cmap = donor.getBestCmap()
+            donor_widths = donor["hmtx"]
+            hangul_advances = {cp: donor_widths[donor_cmap[cp]][0] for cp in korean}
+            if args.fit_hangul_to_grid:
+                wide_hangul = korean & DOUBLE_CELL_HANGUL
+                narrow_hangul = korean & HALFWIDTH_HANGUL
+                split_width_aliases(donor, wide_hangul, narrow_hangul)
+                set_centered_advance(donor, wide_hangul, 2 * cell)
+                set_centered_advance(donor, narrow_hangul, cell)
+                hangul_advances.update(dict.fromkeys(wide_hangul, 2 * cell))
+                hangul_advances.update(dict.fromkeys(narrow_hangul, cell))
             donor.save(work / "hangul.ttf")
 
             base_path = args.base_font
@@ -343,14 +348,17 @@ def build(args):
             output = work / "result.ttf"
             result.save(output)
             with TTFont(output) as written, TTFont(base_path) as filtered_base:
-                verify(written, base, filtered_base, korean, icons, cell)
+                verify(written, base, filtered_base, hangul_advances, icons, cell)
             output.replace(args.output)
     icon_summary = f"{len(icons)} icons"
     if args.skip_patch:
         retained = sum(private_use(cp) for cp in original)
         icon_summary = f"{retained} retained PUA codepoints"
+    width_summary = "Hangul advances preserved"
+    if args.fit_hangul_to_grid:
+        width_summary = f"Hangul fitted to {2 * cell}/{cell} unit advances"
     print(
-        f"{args.output} — {icon_summary}, {len(korean)} Hangul codepoints, {cell}/{2 * cell} unit advances",
+        f"{args.output} — {icon_summary}, {len(korean)} Hangul codepoints, ASCII advance {cell}, {width_summary}",
         flush=True,
     )
 
@@ -383,6 +391,10 @@ def main():
     parser.add_argument(
         "--single-width-glyphs", action="store_true",
         help="Fit newly patched Nerd Fonts icons into one cell",
+    )
+    parser.add_argument(
+        "--fit-hangul-to-grid", action="store_true",
+        help="Fit full-width Hangul to two ASCII cells and half-width Hangul to one",
     )
     parser.add_argument("--patcher-image", default=PATCHER_IMAGE, help="Override the default Nerd Fonts patcher image")
     parser.add_argument("--family", required=True, help="Output font family")
