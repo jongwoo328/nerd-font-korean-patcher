@@ -1,6 +1,6 @@
 [project]
 name = "nerd-font-korean-patcher"
-version = "2.2.0"
+version = "2.3.0"
 description = "Add Nerd Fonts icons and replace Hangul in static TrueType fonts"
 license = "MIT"
 license-files = ["LICENSE"]
