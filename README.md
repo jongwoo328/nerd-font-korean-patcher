@@ -13,7 +13,7 @@ mkdir -p input output
 docker run --rm --network none \
   --user "$(id -u):$(id -g)" \
   -v "$PWD/input:/in:ro" -v "$PWD/output:/out" \
-  jongwoo328/nerd-font-korean-patcher:2.2.0 \
+  jongwoo328/nerd-font-korean-patcher:latest \
   --base-font /in/base-regular.ttf \
   --hangul-font /in/hangul-regular.ttf \
   --family "Example Code Nerd" \
