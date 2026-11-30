@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+input/
+output/
+*.ttf
+*.otf
+*.ttc
+*.otc
+*.woff*
+*.zip
+*.7z

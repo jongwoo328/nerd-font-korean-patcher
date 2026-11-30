@@ -1,0 +1,11 @@
+[project]
+name = "nerd-font-korean-patcher"
+version = "1.0.0"
+description = "Add Nerd Fonts icons and replace Hangul in static TrueType fonts"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["fonttools==4.69.1"]
+
+[tool.uv]
+package = false

@@ -1,0 +1,100 @@
+# Nerd Font Korean Patcher
+
+베이스 폰트에 Nerd Fonts 아이콘을 추가하고 한글만 원하는 폰트로 바꿉니다. 결과를 개인용 정적 TTF로 저장합니다.
+
+## Docker로 실행
+
+호스트에는 Docker만 있으면 됩니다. 이미지에 FontForge, Nerd Fonts 패처, Python과 fontTools가 들어 있습니다. 실행할 때 입력 폰트는 읽기 전용으로 연결합니다. 결과 TTF는 호스트의 `output/`에 저장합니다. 예시에 나온 입력 파일명은 준비한 TTF에 맞춰 바꾸세요.
+
+```sh
+docker build -t nerd-font-korean-patcher .
+mkdir -p input output
+# input/에 베이스 TTF와 한글 TTF를 넣습니다.
+docker run --rm --network none \
+  --user "$(id -u):$(id -g)" \
+  -v "$PWD/input:/in:ro" -v "$PWD/output:/out" \
+  nerd-font-korean-patcher \
+  --base-font /in/base-regular.ttf \
+  --hangul-font /in/hangul-regular.ttf \
+  --family "Example Code Nerd" \
+  --output /out/ExampleCodeNerd-Regular.ttf
+```
+
+## 로컬 Python으로 실행
+
+Python 3.11 이상과 `uv`가 필요합니다. 아이콘도 새로 패치하려면 Docker 데몬을 실행합니다.
+
+```sh
+uv run --locked python patch.py \
+  --base-font input/base-regular.ttf \
+  --hangul-font input/hangul-regular.ttf \
+  --family "Example Code Nerd" \
+  --output output/ExampleCodeNerd-Regular.ttf
+```
+
+기존 Nerd Fonts 패치본이 있다면 `--patched`에 파일 경로를 지정하세요. 패치본에서 아이콘을 가져오므로 로컬 Python으로 실행할 때 Docker가 필요 없습니다.
+
+## 여러 스타일 병렬 빌드
+
+`--base-font`와 `--output`을 스타일마다 같은 순서로 지정합니다. `--jobs`로 동시에 빌드할 스타일 수를 제한합니다. 기본값은 1입니다. Docker에서도 같은 옵션을 사용합니다.
+
+스타일마다 따로 빌드하고 한 작업이 끝나면 다음 스타일을 시작합니다. `--jobs`를 입력 스타일 수보다 크게 설정해도 실제 동시 작업 수는 늘지 않습니다. 
+
+```sh
+uv run --locked python patch.py --jobs 2 \
+  --base-font input/base-regular.ttf \
+  --output output/ExampleCodeNerd-Regular.ttf \
+  --base-font input/base-bold.ttf \
+  --output output/ExampleCodeNerd-Bold.ttf \
+  --hangul-font input/hangul-regular.ttf \
+  --family "Example Code Nerd"
+```
+
+개별 한글 TTF 하나를 지정하면 모든 스타일에 그 파일의 한글을 씁니다.
+
+이미 패치한 파일을 재사용하려면 각 베이스에 대응하는 `--patched`를 같은 순서로 지정합니다. 각 TTF는 검증을 통과하는 대로 저장합니다.
+
+## TTC에서 한글 폰트 선택하기
+
+한글용 폰트가 TTC라면 `--hangul-font`에 TTC 경로를 넣고 `--hangul-family`에 해당 TTC에 들어 있는 실제 패밀리 이름을 지정합니다. 지정한 패밀리 안에서 베이스와 같은 스타일을 고릅니다. Docker에서도 두 옵션을 똑같이 지정하면 됩니다.
+
+```sh
+uv run --locked python patch.py \
+  --base-font input/base-regular.ttf \
+  --hangul-font input/hangul-collection.ttc \
+  --hangul-family "Example Hangul" \
+  --family "Example Code Nerd" \
+  --output output/ExampleCodeNerd-Regular.ttf
+```
+
+## CLI 옵션
+
+Docker와 로컬 Python에서 같은 옵션을 씁니다.
+
+| 옵션 | 필수 여부 | 쓰임 |
+| --- | --- | --- |
+| `--base-font <경로>` | 필수 | 원본 베이스 TTF입니다. 여러 스타일을 빌드하려면 스타일마다 한 번씩 지정합니다. |
+| `--hangul-font <경로>` | 필수 | 한글을 가져올 TTF 또는 TTC 파일입니다. |
+| `--hangul-family <이름>` | TTC를 쓸 때 필수 | TTC에서 한글을 가져올 패밀리입니다. 이 패밀리에서 베이스와 같은 스타일을 고릅니다. TTF는 파일 자체가 서체를 지정합니다. |
+| `--family <이름>` | 필수 | 생성할 폰트의 패밀리 이름입니다. 여러 스타일을 빌드하면 모두 이 이름을 씁니다. |
+| `--output <경로>` | 필수 | 결과 TTF를 저장할 경로입니다. `--base-font`마다 서로 다른 경로를 같은 순서로 지정합니다. |
+| `--patched <경로>` | 선택 | 기존 Nerd Fonts 패치본에서 아이콘을 가져옵니다. 여러 스타일에 쓰려면 각 베이스에 대응하는 패치본을 같은 순서로 모두 지정합니다. |
+| `--jobs <개수>` | 선택 | 동시에 빌드할 최대 스타일 수입니다. 기본값은 `1`이며 양의 정수를 받습니다. |
+| `--patcher-image <이미지>` | 선택 | 로컬 Python에서 새로 아이콘을 패치할 때 쓰는 Docker 이미지를 바꿉니다. 기본값은 `nerdfonts/patcher:4.22.1`입니다. |
+| `-h`, `--help` | 선택 | 도움말을 출력하고 종료합니다. |
+| `--extended-jamo` | 선택 · 호환용 | 옛 명령과의 호환을 위해 받습니다. 확장 자모는 한글용 폰트가 지원하는 범위에서 포함하므로 이 옵션은 현재 동작에 영향을 주지 않습니다. |
+
+## 입력과 출력
+
+- 베이스에는 정적 TrueType TTF를 씁니다.
+- 베이스의 출력 가능한 ASCII 문자는 모두 전진 폭이 같아야 합니다. 이 폭을 영문 한 칸의 기준으로 삼습니다.
+- 베이스에 이미 한글이 있으면 지정한 한글용 폰트의 글리프로 교체합니다.
+- 한글용 폰트에는 정적 TrueType 기반 TTF나 TTC를 씁니다. 비례폭도 지원합니다. TTF는 지정한 파일을 사용합니다. TTC를 쓸 때는 `--hangul-family`가 필수입니다. 지정한 패밀리에서 베이스의 스타일에 맞는 서체를 고릅니다.
+- Unicode의 `Hangul` 스크립트에 속한 문자는 한글용 폰트에서 가져옵니다. 완성형 음절과 자모, 옛한글 자모, 방점, 괄호·원문자 한글 및 반각 한글이 포함됩니다. 한글용 폰트에 기본 현대 한글이나 베이스에 있던 한글이 빠져 있으면 누락된 코드포인트를 보여 주고 빌드를 중단합니다.
+- 완성형 한글, 표시용 호환 자모, 괄호·원문자 한글은 ASCII 두 칸으로 맞춥니다. 표시용 반각 한글과 새 Nerd Fonts 아이콘은 한 칸을 씁니다. 조합용 자모와 방점에는 한글용 폰트의 메트릭을 적용합니다.
+- 한글을 제외한 베이스 문자의 유니코드 매핑과 폭은 그대로 둡니다. 아이콘은 베이스에 없는 Private Use Area 코드포인트만 추가합니다. 한글용 폰트의 OpenType 기능과 베이스의 비한글 OpenType 기능도 함께 병합합니다.
+- `--family`는 필수입니다. Regular, Bold, Italic 등은 같은 패밀리 이름과 서로 다른 출력 파일을 사용합니다. 빌드에 성공하면 지정한 출력 파일을 원자적으로 교체합니다.
+
+**터미널용으로는 고정폭 베이스와 고정폭 한글 폰트 조합을 권장합니다.** 비례폭 한글 폰트도 병합할 수 있습니다. 완성형 한글의 전진 폭은 영문 두 칸으로 맞추고 글자 윤곽과 기준선은 그대로 둡니다. 글자가 칸보다 넓으면 이웃 칸에 걸쳐 보일 수 있습니다. 폭이나 기준선 차이로 자간과 높이가 어색해 보일 수도 있습니다.
+
+[공식 Nerd Fonts 패처](https://github.com/ryanoasis/nerd-fonts)
