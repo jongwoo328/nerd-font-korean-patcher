@@ -92,7 +92,7 @@ def subset_base(source, output, removed):
 def patch_icons(source, directory, image):
     patcher = os.environ.get("NERD_FONTS_PATCHER")
     if not patcher and not shutil.which("docker"):
-        raise ValueError("Docker is required for automatic patching. See --patched.")
+        raise ValueError("Docker is required to add Nerd Fonts icons. Use --skip-patch to replace Hangul without adding icons.")
     inputs = directory / "in"
     outputs = directory / "out"
     inputs.mkdir()
@@ -285,17 +285,23 @@ def build(args):
                 raise ValueError(f"Hangul font is missing {len(missing)} required codepoints: {sample}")
 
             upem = base["head"].unitsPerEm
-            patched = args.patched or patch_icons(args.base_font, work, args.patcher_image)
-            with TTFont(patched) as symbols:
-                static_ttf(symbols)
-                icons = {cp for cp in symbols.getBestCmap().keys() - original.keys() if private_use(cp)}
-                if not icons:
-                    raise ValueError("No new Private Use Area icons found in the patched font.")
-                subset_donor(symbols, icons, layout=False)
-                scale_upem(symbols, upem)
-                set_centered_advance(symbols, icons, cell)
-                symbols.save(work / "icons.ttf")
-                icon_glyphs = symbols["maxp"].numGlyphs
+            icons = set()
+            icon_glyphs = 0
+            merge_inputs = []
+            if not args.skip_patch:
+                icon_path = work / "icons.ttf"
+                patched = patch_icons(args.base_font, work, args.patcher_image)
+                with TTFont(patched) as symbols:
+                    static_ttf(symbols)
+                    icons = {cp for cp in symbols.getBestCmap().keys() - original.keys() if private_use(cp)}
+                    if not icons:
+                        raise ValueError("No new Private Use Area icons found in the patched font.")
+                    subset_donor(symbols, icons, layout=False)
+                    scale_upem(symbols, upem)
+                    set_centered_advance(symbols, icons, cell)
+                    symbols.save(icon_path)
+                    icon_glyphs = symbols["maxp"].numGlyphs
+                merge_inputs.append(icon_path)
 
             subset_donor(donor, korean, layout=True)
             scale_upem(donor, upem)
@@ -316,9 +322,9 @@ def build(args):
                 if total_glyphs > 65535:
                     raise ValueError(f"The combined fonts require {total_glyphs} glyphs. Static TTF supports at most 65535.")
             merger = Merger()
-            # Terminal fonts use horizontal metrics. The icon donor has no vertical metrics.
+            # The resulting terminal font uses horizontal metrics.
             merger.options.drop_tables = ["vhea", "vmtx", "VORG"]
-            result = merger.merge([base_path, work / "icons.ttf", work / "hangul.ttf"])
+            result = merger.merge([base_path, *merge_inputs, work / "hangul.ttf"])
             for tag in ("name", "STAT"):
                 if tag in base:
                     result[tag] = deepcopy(base[tag])
@@ -334,8 +340,12 @@ def build(args):
             with TTFont(output) as written, TTFont(base_path) as filtered_base:
                 verify(written, base, filtered_base, korean, icons, cell)
             output.replace(args.output)
+    icon_summary = f"{len(icons)} icons"
+    if args.skip_patch:
+        retained = sum(private_use(cp) for cp in original)
+        icon_summary = f"{retained} retained PUA codepoints"
     print(
-        f"{args.output} — {len(icons)} icons, {len(korean)} Hangul codepoints, {cell}/{2 * cell} unit advances",
+        f"{args.output} — {icon_summary}, {len(korean)} Hangul codepoints, {cell}/{2 * cell} unit advances",
         flush=True,
     )
 
@@ -348,10 +358,10 @@ def build_with_context(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Add Nerd Fonts icons and replace Hangul in a static TTF.")
+    parser = argparse.ArgumentParser(description="Replace Hangul and optionally add Nerd Fonts icons to a static TTF.")
     parser.add_argument(
         "--base-font", "--monolisa", type=Path, action="append", required=True,
-        help="Original base static TTF. Repeat to build multiple styles",
+        help="Base static TTF. Repeat to build multiple styles",
     )
     parser.add_argument("--hangul-font", "--sarasa", type=Path, required=True, help="Hangul static TTF or TTC")
     parser.add_argument(
@@ -359,14 +369,14 @@ def main():
         help="Family to select in the Hangul font collection (required for TTC)",
     )
     parser.add_argument(
-        "--patched", type=Path, action="append", default=[],
-        help="Existing Nerd Fonts-patched base TTF. Specify one per base when used",
+        "--skip-patch", action="store_true",
+        help="Skip Nerd Fonts patching and keep any existing icons in the base",
     )
     parser.add_argument("--patcher-image", default=PATCHER_IMAGE, help="Override the default Nerd Fonts patcher image")
     parser.add_argument("--family", required=True, help="Output font family")
     parser.add_argument(
         "--output", type=Path, action="append", required=True,
-        help="New TTF to write. Specify one per base in the same order",
+        help="New TTF to write. Specify one per input font in the same order",
     )
     parser.add_argument("--jobs", type=int, default=1, help="Maximum concurrent font builds (default: 1)")
     parser.add_argument("--extended-jamo", action="store_true", help=argparse.SUPPRESS)
@@ -377,21 +387,18 @@ def main():
         parser.error("--jobs must be at least 1.")
     if len(args.output) != len(args.base_font):
         parser.error("Specify one --output per --base-font.")
-    if args.patched and len(args.patched) != len(args.base_font):
-        parser.error("Specify one --patched per --base-font, or omit --patched.")
     if any(path.suffix.lower() != ".ttf" for path in args.output):
         parser.error("--output must end with .ttf")
     outputs = {path.resolve() for path in args.output}
     if len(outputs) != len(args.output):
         parser.error("Each --output path must be unique.")
-    inputs = {path.resolve() for path in [*args.base_font, args.hangul_font, *args.patched]}
+    inputs = {path.resolve() for path in [*args.base_font, args.hangul_font]}
     if outputs & inputs:
         parser.error("Output must be different from the source files.")
 
-    patched = args.patched or [None] * len(args.base_font)
     builds = [
-        argparse.Namespace(**(vars(args) | {"base_font": base, "output": output, "patched": icons}))
-        for base, output, icons in zip(args.base_font, args.output, patched, strict=True)
+        argparse.Namespace(**(vars(args) | {"base_font": base, "output": output}))
+        for base, output in zip(args.base_font, args.output, strict=True)
     ]
     workers = min(args.jobs, len(builds))
     try:
