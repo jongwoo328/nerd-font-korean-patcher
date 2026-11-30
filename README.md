@@ -49,27 +49,28 @@ Docker에서도 같은 옵션을 씁니다.
 
 ## 여러 스타일 병렬 빌드
 
-`--base-font`와 `--output`을 스타일마다 같은 순서로 지정합니다. `--jobs`로 동시에 빌드할 스타일 수를 제한합니다. 기본값은 1입니다. Docker에서도 같은 옵션을 사용합니다.
+`--base-font`와 `--output`을 스타일마다 같은 순서로 지정합니다. 스타일별로 한글 폰트를 다르게 쓰려면 `--hangul-font`도 같은 순서로 지정합니다. `--jobs`로 동시에 빌드할 스타일 수를 제한합니다. 기본값은 1입니다. Docker에서도 같은 옵션을 사용합니다.
 
 스타일마다 따로 빌드하고 한 작업이 끝나면 다음 스타일을 시작합니다. `--jobs`를 입력 스타일 수보다 크게 설정해도 실제 동시 작업 수는 늘지 않습니다. 
 
 ```sh
 uv run --locked python patch.py --jobs 2 \
   --base-font input/base-regular.ttf \
+  --hangul-font input/hangul-regular.ttf \
   --output output/ExampleCodeNerd-Regular.ttf \
   --base-font input/base-bold.ttf \
+  --hangul-font input/hangul-bold.ttf \
   --output output/ExampleCodeNerd-Bold.ttf \
-  --hangul-font input/hangul-regular.ttf \
   --family "Example Code Nerd"
 ```
 
-개별 한글 TTF 하나를 지정하면 모든 스타일에 그 파일의 한글을 씁니다.
+`--hangul-font`를 한 번만 지정하면 모든 스타일에서 그 파일을 공유합니다. 두 번 이상 지정할 때는 베이스마다 하나씩 지정해야 합니다.
 
 `--skip-patch`를 지정하면 배치의 모든 스타일에서 아이콘 패치를 건너뜁니다. 각 TTF는 검증을 통과하는 대로 저장합니다.
 
 ## TTC에서 한글 폰트 선택하기
 
-한글용 폰트가 TTC라면 `--hangul-font`에 TTC 경로를 넣고 `--hangul-family`에 해당 TTC에 들어 있는 실제 패밀리 이름을 지정합니다. 지정한 패밀리 안에서 베이스와 같은 스타일을 고릅니다. Docker에서도 두 옵션을 똑같이 지정하면 됩니다.
+한글용 폰트가 TTC라면 `--hangul-font`에 TTC 경로를 넣고 `--hangul-family`에 해당 TTC에 들어 있는 실제 패밀리 이름을 지정합니다. 지정한 패밀리 안에서 베이스와 같은 스타일을 고릅니다. 여러 TTC를 쓰면 하나의 `--hangul-family` 이름을 모든 TTC에 적용합니다. Docker에서도 같은 옵션을 씁니다.
 
 ```sh
 uv run --locked python patch.py \
@@ -87,8 +88,8 @@ Docker와 로컬 Python에서 같은 옵션을 씁니다.
 | 옵션 | 필수 여부 | 쓰임 |
 | --- | --- | --- |
 | `--base-font <경로>` | 필수 | 베이스 TTF입니다. 이미 Nerd Fonts가 적용된 TTF도 쓸 수 있습니다. 여러 스타일을 빌드하려면 스타일마다 한 번씩 지정합니다. |
-| `--hangul-font <경로>` | 필수 | 한글을 가져올 TTF 또는 TTC 파일입니다. |
-| `--hangul-family <이름>` | TTC를 쓸 때 필수 | TTC에서 한글을 가져올 패밀리입니다. 이 패밀리에서 베이스와 같은 스타일을 고릅니다. TTF는 파일 자체가 서체를 지정합니다. |
+| `--hangul-font <경로>` | 필수 | 한글을 가져올 TTF 또는 TTC입니다. 하나를 지정해 공유하거나 베이스마다 하나씩 같은 순서로 지정합니다. |
+| `--hangul-family <이름>` | TTC를 쓸 때 필수 | 모든 한글용 TTC에 적용할 패밀리 이름입니다. 각 TTC에서 베이스와 같은 스타일을 고릅니다. TTF는 파일 자체가 서체를 지정합니다. |
 | `--family <이름>` | 필수 | 생성할 폰트의 패밀리 이름입니다. 여러 스타일을 빌드하면 모두 이 이름을 씁니다. |
 | `--output <경로>` | 필수 | 결과 TTF를 저장할 경로입니다. 베이스로 쓸 파일마다 서로 다른 경로를 같은 순서로 지정합니다. |
 | `--skip-patch` | 선택 | Nerd Fonts 패치를 건너뜁니다. 기존 아이콘을 유지하고 한글만 교체합니다. |

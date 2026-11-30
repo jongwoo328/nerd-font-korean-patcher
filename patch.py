@@ -363,10 +363,13 @@ def main():
         "--base-font", "--monolisa", type=Path, action="append", required=True,
         help="Base static TTF. Repeat to build multiple styles",
     )
-    parser.add_argument("--hangul-font", "--sarasa", type=Path, required=True, help="Hangul static TTF or TTC")
+    parser.add_argument(
+        "--hangul-font", "--sarasa", type=Path, action="append", required=True,
+        help="Hangul TTF or TTC. Specify one to share, or one per base in the same order",
+    )
     parser.add_argument(
         "--hangul-family", "--sarasa-family",
-        help="Family to select in the Hangul font collection (required for TTC)",
+        help="Family to select in each Hangul font collection (required for TTC)",
     )
     parser.add_argument(
         "--skip-patch", action="store_true",
@@ -381,7 +384,9 @@ def main():
     parser.add_argument("--jobs", type=int, default=1, help="Maximum concurrent font builds (default: 1)")
     parser.add_argument("--extended-jamo", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.hangul_font.suffix.lower() == ".ttc" and not (args.hangul_family or "").strip():
+    if len(args.hangul_font) not in (1, len(args.base_font)):
+        parser.error("Specify one shared --hangul-font or one per --base-font.")
+    if any(path.suffix.lower() == ".ttc" for path in args.hangul_font) and not (args.hangul_family or "").strip():
         parser.error("--hangul-family is required when --hangul-font is a TTC file.")
     if args.jobs < 1:
         parser.error("--jobs must be at least 1.")
@@ -392,13 +397,16 @@ def main():
     outputs = {path.resolve() for path in args.output}
     if len(outputs) != len(args.output):
         parser.error("Each --output path must be unique.")
-    inputs = {path.resolve() for path in [*args.base_font, args.hangul_font]}
+    inputs = {path.resolve() for path in [*args.base_font, *args.hangul_font]}
     if outputs & inputs:
         parser.error("Output must be different from the source files.")
 
+    hangul_fonts = args.hangul_font
+    if len(hangul_fonts) == 1:
+        hangul_fonts = hangul_fonts * len(args.base_font)
     builds = [
-        argparse.Namespace(**(vars(args) | {"base_font": base, "output": output}))
-        for base, output in zip(args.base_font, args.output, strict=True)
+        argparse.Namespace(**(vars(args) | {"base_font": base, "hangul_font": hangul, "output": output}))
+        for base, hangul, output in zip(args.base_font, hangul_fonts, args.output, strict=True)
     ]
     workers = min(args.jobs, len(builds))
     try:
