@@ -2,22 +2,30 @@
 
 베이스 폰트의 한글을 원하는 폰트로 바꾸고 필요하면 Nerd Fonts 아이콘을 추가합니다. 결과를 개인용 정적 TTF로 저장합니다.
 
-## Docker로 실행
+## Docker Hub 이미지로 실행
 
-호스트에는 Docker만 있으면 됩니다. 이미지에 FontForge, Nerd Fonts 패처, Python과 fontTools가 들어 있습니다. 실행할 때 입력 폰트는 읽기 전용으로 연결합니다. 결과 TTF는 호스트의 `output/`에 저장합니다. 예시에 나온 입력 파일명은 준비한 TTF에 맞춰 바꾸세요.
+결과 TTF는 호스트의 `output/`에 저장합니다.
+예시의 입력 파일명은 준비한 TTF에 맞춰 바꾸세요. [Docker Hub 이미지](https://hub.docker.com/r/jongwoo328/nerd-font-korean-patcher)
 
 ```sh
-docker build -t nerd-font-korean-patcher .
 mkdir -p input output
 # input/에 베이스 TTF와 한글 TTF를 넣습니다.
 docker run --rm --network none \
   --user "$(id -u):$(id -g)" \
   -v "$PWD/input:/in:ro" -v "$PWD/output:/out" \
-  nerd-font-korean-patcher \
+  jongwoo328/nerd-font-korean-patcher:2.2.0 \
   --base-font /in/base-regular.ttf \
   --hangul-font /in/hangul-regular.ttf \
   --family "Example Code Nerd" \
   --output /out/ExampleCodeNerd-Regular.ttf
+```
+
+### 소스에서 Docker 이미지 빌드
+
+소스에서 직접 빌드하려면 프로젝트 루트에서 아래 명령을 실행합니다. 위 실행 예시의 이미지 이름을 `nerd-font-korean-patcher`로 바꾸면 로컬 이미지를 씁니다.
+
+```sh
+docker build -t nerd-font-korean-patcher .
 ```
 
 ## 로컬 Python으로 실행
